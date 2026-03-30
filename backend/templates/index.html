@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Video to RTSP</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 1.8rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+      background: linear-gradient(135deg, #60a5fa, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      text-align: center;
+      color: #64748b;
+      margin-bottom: 2rem;
+      font-size: 0.9rem;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    /* Upload card */
+    .card {
+      background: #1e2130;
+      border: 1px solid #2d3348;
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    #drop-zone {
+      border: 2px dashed #3b4565;
+      border-radius: 8px;
+      padding: 2.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    #drop-zone.drag-over {
+      border-color: #60a5fa;
+      background: rgba(96, 165, 250, 0.05);
+    }
+
+    #drop-zone .icon { font-size: 2.5rem; margin-bottom: 0.5rem; }
+    #drop-zone p { color: #64748b; font-size: 0.9rem; }
+    #drop-zone span { color: #60a5fa; }
+
+    #file-input { display: none; }
+
+    /* Progress */
+    #progress-wrap { margin-top: 1rem; display: none; }
+
+    #progress-label {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      margin-bottom: 0.4rem;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .progress-bar-bg {
+      background: #2d3348;
+      border-radius: 99px;
+      height: 6px;
+      overflow: hidden;
+    }
+
+    #progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #60a5fa, #a78bfa);
+      border-radius: 99px;
+      transition: width 0.2s;
+      width: 0%;
+    }
+
+    /* Streams list */
+    #streams-list { display: flex; flex-direction: column; gap: 0.75rem; }
+
+    .stream-item {
+      background: #1e2130;
+      border: 1px solid #2d3348;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .stream-info { flex: 1; min-width: 0; }
+
+    .stream-filename {
+      font-weight: 600;
+      font-size: 0.95rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 0.35rem;
+    }
+
+    .stream-url-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .stream-url {
+      font-family: "SF Mono", "Fira Code", monospace;
+      font-size: 0.78rem;
+      color: #60a5fa;
+      background: #111827;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 380px;
+      cursor: pointer;
+    }
+
+    .badge {
+      padding: 0.2rem 0.6rem;
+      border-radius: 99px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge.running { background: rgba(52,211,153,0.15); color: #34d399; }
+    .badge.stopped { background: rgba(248,113,113,0.15); color: #f87171; }
+
+    /* Buttons */
+    .btn {
+      border: none;
+      border-radius: 6px;
+      padding: 0.45rem 0.9rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.8; }
+
+    .btn-copy {
+      background: #2d3348;
+      color: #94a3b8;
+      white-space: nowrap;
+    }
+
+    .btn-stop {
+      background: rgba(248,113,113,0.15);
+      color: #f87171;
+      white-space: nowrap;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: #3b4565;
+      padding: 2rem 0;
+      font-size: 0.9rem;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      background: #1e2130;
+      border: 1px solid #2d3348;
+      border-radius: 8px;
+      padding: 0.75rem 1.25rem;
+      font-size: 0.85rem;
+      color: #94a3b8;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Video to RTSP</h1>
+    <p class="subtitle">Upload a video file and get a live RTSP stream URL</p>
+
+    <!-- Upload -->
+    <div class="card">
+      <h2>Upload Video</h2>
+      <div id="drop-zone">
+        <div class="icon">🎬</div>
+        <p>Drag &amp; drop video here, or <span>browse file</span></p>
+        <p style="margin-top:0.3rem;font-size:0.8rem;">MP4, MKV, AVI, MOV, and more</p>
+      </div>
+      <input type="file" id="file-input" accept="video/*" />
+
+      <div id="progress-wrap">
+        <div id="progress-label">
+          <span id="progress-text">Uploading…</span>
+          <span id="progress-pct">0%</span>
+        </div>
+        <div class="progress-bar-bg">
+          <div id="progress-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Streams -->
+    <div class="card">
+      <h2>Active Streams</h2>
+      <div id="streams-list">
+        <div class="empty-state">No active streams</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const progressWrap = document.getElementById('progress-wrap');
+    const progressBar = document.getElementById('progress-bar');
+    const progressText = document.getElementById('progress-text');
+    const progressPct = document.getElementById('progress-pct');
+    const streamsList = document.getElementById('streams-list');
+    const toast = document.getElementById('toast');
+
+    // Click to browse
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) uploadFile(fileInput.files[0]);
+    });
+
+    // Drag & drop
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+      e.preventDefault();
+      dropZone.classList.remove('drag-over');
+      if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]);
+    });
+
+    function uploadFile(file) {
+      const formData = new FormData();
+      formData.append('file', file);
+
+      progressWrap.style.display = 'block';
+      progressText.textContent = `Uploading ${file.name}…`;
+      progressBar.style.width = '0%';
+      progressPct.textContent = '0%';
+
+      const xhr = new XMLHttpRequest();
+
+      xhr.upload.addEventListener('progress', e => {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 100);
+          progressBar.style.width = pct + '%';
+          progressPct.textContent = pct + '%';
+          if (pct === 100) progressText.textContent = 'Processing…';
+        }
+      });
+
+      xhr.addEventListener('load', () => {
+        progressWrap.style.display = 'none';
+        fileInput.value = '';
+        if (xhr.status === 200) {
+          const data = JSON.parse(xhr.responseText);
+          showToast(`Stream started for ${data.filename}`);
+          loadStreams();
+        } else {
+          showToast('Upload failed — check server logs');
+        }
+      });
+
+      xhr.addEventListener('error', () => {
+        progressWrap.style.display = 'none';
+        showToast('Network error during upload');
+      });
+
+      xhr.open('POST', '/upload');
+      xhr.send(formData);
+    }
+
+    async function loadStreams() {
+      const res = await fetch('/streams');
+      const streams = await res.json();
+
+      if (streams.length === 0) {
+        streamsList.innerHTML = '<div class="empty-state">No active streams</div>';
+        return;
+      }
+
+      streamsList.innerHTML = streams.map(s => `
+        <div class="stream-item" id="s-${s.stream_id}">
+          <div class="stream-info">
+            <div class="stream-filename" title="${s.filename}">${s.filename}</div>
+            <div class="stream-url-row">
+              <div class="stream-url" title="${s.rtsp_url}">${s.rtsp_url}</div>
+              <button class="btn btn-copy" onclick="copyUrl('${s.rtsp_url}')">Copy</button>
+            </div>
+          </div>
+          <span class="badge ${s.status}">${s.status}</span>
+          <button class="btn btn-stop" onclick="stopStream('${s.stream_id}')">Stop</button>
+        </div>
+      `).join('');
+    }
+
+    async function stopStream(id) {
+      await fetch(`/streams/${id}`, { method: 'DELETE' });
+      showToast('Stream stopped');
+      loadStreams();
+    }
+
+    function copyUrl(url) {
+      navigator.clipboard.writeText(url).then(() => showToast('RTSP URL copied!'));
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2500);
+    }
+
+    // Poll streams every 5 seconds
+    loadStreams();
+    setInterval(loadStreams, 5000);
+  </script>
+</body>
+</html>

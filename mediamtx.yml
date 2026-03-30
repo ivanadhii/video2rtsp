@@ -1,0 +1,14 @@
+###############################################
+# General parameters
+
+# Listening address for the RTSP/RTP/RTCP server.
+rtspAddress: :8554
+
+# Listening address for the HLS server.
+hlsAddress: :8888
+
+###############################################
+# Path parameters
+
+paths:
+  all_others:

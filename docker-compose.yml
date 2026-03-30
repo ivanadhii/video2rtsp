@@ -1,0 +1,38 @@
+version: '3.8'
+
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: mediamtx
+    restart: unless-stopped
+    ports:
+      - "8554:8554"   # RTSP
+      - "8888:8888"   # HLS (bonus)
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    networks:
+      - stream-net
+
+  backend:
+    build: ./backend
+    container_name: video-backend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/uploads
+    environment:
+      - MEDIAMTX_HOST=mediamtx
+      - MEDIAMTX_PORT=8554
+      - PUBLIC_HOST=localhost
+    depends_on:
+      - mediamtx
+    networks:
+      - stream-net
+
+networks:
+  stream-net:
+    driver: bridge
+
+volumes:
+  uploads:
